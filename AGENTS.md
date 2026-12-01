@@ -1,73 +1,73 @@
 # AGENTS.md — zsh extension
 
-## Что это
+## What this is
 
-Pi extension с одним тулом `zsh` — нативный неинтерактивный запуск zsh-кода для zsh-специфичных задач. Не заменяет `bash`, а дополняет его.
+A Pi extension with one tool, `zsh`. It runs zsh code natively and non-interactively for zsh-specific tasks. It does not replace `bash`; it complements it.
 
-Основная задача: убрать bash-слой, кавычки и потерю семантики при запуске `.zsh`-скриптов, veil-модулей, тем, prompt’ов, hooks и completion-файлов.
+The main purpose is to remove the bash layer, extra quoting, and semantic loss when running `.zsh` files, veil modules, themes, prompt code, hooks, and completion files.
 
-Тулы `zpty` и `zsh_completion` из активного extension удалены. Их код остался в git-истории (`08276f1`), но в загрузке они не участвуют.
+The `zpty` and `zsh_completion` tools were removed from the active extension. Their code remains in git history (`08276f1`) but is not loaded.
 
-## С чего начать
+## Getting started
 
-1. Прочитай `.tmp/TODO.md`, если он есть локально (`.tmp/` не входит в git).
-2. Посмотри `index.ts`, `lib/`, `tools/zsh.ts`.
-3. Не меняй `gwz-zsh-completions` skill без явной просьбы.
-4. Не добавляй внешние зависимости: всё на Node builtins и host-provided `typebox`.
+1. Read `.tmp/TODO.md` if it exists locally (`.tmp/` is not part of git).
+2. Look at `index.ts`, `lib/`, and `tools/zsh.ts`.
+3. Do not change the `gwz-zsh-completions` skill without an explicit request.
+4. Do not add external dependencies: everything uses Node builtins and host-provided `typebox`.
 
-## Жёсткие правила
+## Hard rules
 
-- **Bash — дефолт.** `zsh` — только для zsh-only синтаксиса, `.zsh`-файлов и zsh-heavy задач.
-- **Не запускать zsh через `bash -c`.** Только прямой `spawn` с argv.
-- **Host env наследуется**, как у bash. `ZDOTDIR` и `TMPDIR` временные; `HOME` — host; `HISTFILE=/dev/null`.
-- **Host `FPATH` удаляется.** Скрипт сам выставляет `fpath`, если нужны completion-каталоги.
-- **Не читать пользовательский `.zshrc`.** `ZDOTDIR` временный; системный `/etc/zshenv` остаётся.
-- **Не передавать `-f`/`-d`.** Это убивает системный `zshenv`.
-- **Не делать persistent shell.** Каждый вызов — новый процесс.
-- **`spawn`, а не `pi.exec`.** Контроль env, закрытый stdin, kill process group, head+tail.
-- **`truncated` — не ошибка.** `isError` только на ненулевой exit code и `killed`.
-- **Ошибки маркировать секцией:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`.
-- **Не добавлять PTY или completion-тулы без явной просьбы.** Сначала стабилизируем `zsh`.
+- **Bash is the default.** Use `zsh` only for zsh-only syntax, `.zsh` files, and zsh-heavy tasks.
+- **Do not run zsh through `bash -c`.** Use a direct `spawn` with argv.
+- **Inherit the host env**, like bash. `ZDOTDIR` and `TMPDIR` are temporary; `HOME` is the host home; `HISTFILE=/dev/null`.
+- **Remove host `FPATH`.** The script must set `fpath` itself when completion directories are needed.
+- **Do not read the user's `.zshrc`.** `ZDOTDIR` is temporary; the system `/etc/zshenv` still runs.
+- **Do not pass `-f`/`-d`.** That disables the system `zshenv`.
+- **Do not build a persistent shell.** Every call is a new process.
+- **Use `spawn`, not `pi.exec`.** It gives control over env, closed stdin, process-group kill, and head/tail output.
+- **`truncated` is not an error.** `isError` is set only for a non-zero exit code or `killed`.
+- **Label errors with a section:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`.
+- **Do not add PTY or completion tools without an explicit request.** Stabilize `zsh` first.
 
-## Структура
+## Structure
 
 ```text
 ~/oss/pi.zsh/
-├── index.ts          # регистрация только zsh
+├── index.ts          # registers zsh and the permission gate
 ├── lib/
-│   ├── env.ts        # host env + temp ZDOTDIR/TMPDIR, профили plain/tty
-│   ├── exec.ts       # spawn, timeout, kill, head+tail, лимит вывода
-│   ├── paths.ts      # проверка/резолв путей и сообщения об ошибках
-│   ├── permissions.ts # permission-gate для опасных zsh-команд
-│   ├── settings.ts   # чтение zshPath из settings
-│   └── tool-env.ts   # общий резолв cwd/env
-├── tools/zsh.ts      # неинтерактивный zsh
-├── .gitignore        # .tmp/ локально
+│   ├── env.ts        # host env + temp ZDOTDIR/TMPDIR, plain/tty profiles
+│   ├── exec.ts       # spawn, timeout, kill, head+tail, output limit
+│   ├── paths.ts      # path validation and error messages
+│   ├── permissions.ts # permission gate for dangerous zsh commands
+│   ├── settings.ts   # reads zshPath from settings
+│   └── tool-env.ts   # shared cwd/env resolution
+├── tools/zsh.ts      # non-interactive zsh tool
+├── .gitignore        # local .tmp/
 └── AGENTS.md
 ```
 
-## Контракт `zsh`
+## `zsh` contract
 
 - `script` XOR `file`;
 - `args`, `cwd`, `timeoutMs`, `profile`, `env`, `home`, `zdotdir`, `path`;
-- stdin закрыт;
-- timeout по умолчанию 30 с; лимит 128 КиБ на поток;
-- профиль `plain`: `TERM=dumb`, `NO_COLOR=1`, `LC_ALL=C`, `COLUMNS=200`;
-- профиль `tty`: `TERM=xterm-256color`, `COLORTERM=truecolor`, `COLUMNS=80`, без `NO_COLOR`;
-- `$0=zsh` в script-режиме, `$0=file` в file-режиме;
-- временные каталоги удаляются в `finally`.
+- stdin is closed;
+- default timeout is 30 s; output limit is 128 KiB per stream;
+- `plain` profile: `TERM=dumb`, `NO_COLOR=1`, `LC_ALL=C`, `COLUMNS=200`;
+- `tty` profile: `TERM=xterm-256color`, `COLORTERM=truecolor`, `COLUMNS=80`, no `NO_COLOR`;
+- `$0=zsh` in script mode, `$0=file` in file mode;
+- temporary directories are removed in `finally`.
 
 ## Permission
 
-- тул `zsh` помечен `readOnlyHint: false`, `destructiveHint: true`, `openWorldHint: true`;
-- `lib/permissions.ts` слушает `tool_call` для `zsh`;
-- проверяются `script`, `file` (до 128 КиБ) и `args`;
-- опасные паттерны: `rm -rf`, `sudo`/`doas`, `mkfs`, `dd of=`, `chmod/chown 777`, `shutdown`/`reboot`, `systemctl start|stop|restart|...`, запись в `/dev/sd*`;
-- при совпадении: в TUI — `ctx.ui.confirm`, в non-UI — блок без выполнения;
-- отключается настройкой расширения `"zshPermissionGate": false`;
-- это не sandbox: права, файловая система и сеть остаются правами Pi.
+- `zsh` is annotated with `readOnlyHint: false`, `destructiveHint: true`, and `openWorldHint: true`;
+- `lib/permissions.ts` listens for `tool_call` events for `zsh`;
+- it checks `script`, `file` (up to 128 KiB), and `args`;
+- dangerous patterns include `rm -rf`, `sudo`/`doas`, `mkfs`, `dd of=`, `chmod/chown 777`, `shutdown`/`reboot`, `systemctl start|stop|restart|...`, and writes to `/dev/sd*`;
+- on a match, it calls `ctx.ui.confirm` in the TUI and blocks execution in non-UI modes;
+- it can be disabled with the extension setting `"zshPermissionGate": false`;
+- this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
 
-## Как тестировать
+## Testing
 
 ```bash
 cd ~/oss/pi.zsh
@@ -76,7 +76,7 @@ pi -p --no-session --no-extensions -e ./index.ts --tools zsh \
 Report stdout and exit code.'
 ```
 
-Загрузка через `settings.extensions`:
+Loading through `settings.extensions`:
 
 ```bash
 cd /tmp
@@ -85,7 +85,7 @@ pi -p --no-session --tools zsh \
 Report stdout and exit code.'
 ```
 
-Env:
+Environment:
 
 ```bash
 pi -p --no-session --tools zsh \
@@ -93,25 +93,25 @@ pi -p --no-session --tools zsh \
 Report stdout exactly.'
 ```
 
-Ожидаемо: `HOME` — реальный домашний каталог, `ZDOTDIR` — `/tmp/pi-zsh-.../zdotdir`, `FPATH` — системный.
+Expected: `HOME` is the real home directory, `ZDOTDIR` is `/tmp/pi-zsh-.../zdotdir`, and `FPATH` is the system path.
 
-Проверка temp:
+Temp cleanup:
 
 ```bash
 find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 ```
 
-## Что ещё не сделано
+## Not done yet
 
-- Кастомный рендер.
-- macOS-тесты.
-- Полный вывод при truncation (сейчас head+tail).
+- Custom rendering.
+- macOS tests.
+- Full output on truncation (currently head+tail only).
 
-## Что не делать
+## Do not
 
-- Не тащить `zsh` в обычные shell-команды.
-- Не добавлять `envMode`, пока об этом не попросят.
-- Не наследовать `FPATH`.
-- Не делать sandbox.
-- Не менять скилл без просьбы.
-- Не возвращать `zpty`/`zsh_completion` без отдельного решения.
+- Do not use `zsh` for ordinary shell commands.
+- Do not add `envMode` until explicitly requested.
+- Do not inherit `FPATH`.
+- Do not build a sandbox.
+- Do not change the skill without a request.
+- Do not bring back `zpty`/`zsh_completion` without a separate decision.
