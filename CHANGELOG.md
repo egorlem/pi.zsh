@@ -2,6 +2,16 @@
 
 All notable changes to this package are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-01
+
+### Fixed
+
+- README no longer claims that `bash -c 'zsh -c "..."'` reads your `.zshrc`. A
+  non-interactive `zsh -c` reads `.zshenv`; `.zshrc` is read only by an
+  interactive shell. The isolation itself is unchanged: a temporary `ZDOTDIR`
+  keeps all user startup files out of the run, while the system `/etc/zshenv`
+  is still read.
+
 ## [0.1.0] - 2026-12-01
 
 ### Added

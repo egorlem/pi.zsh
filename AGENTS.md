@@ -33,7 +33,7 @@ Their code remains in git history (`08276f1`) but is not loaded.
 - **Do not run zsh through `bash -c`.** Use a direct `spawn` with argv.
 - **Inherit the host env**, like bash. `ZDOTDIR` and `TMPDIR` are temporary; `HOME` is the host home; `HISTFILE=/dev/null`.
 - **Remove host `FPATH`.** The script must set `fpath` itself when completion directories are needed.
-- **Do not read the user's `.zshrc`.** `ZDOTDIR` is temporary; the system `/etc/zshenv` still runs.
+- **Do not read the user's startup files.** `ZDOTDIR` is temporary, so `.zshenv` and `.zshrc` stay out of the run; the system `/etc/zshenv` still runs.
 - **Do not pass `-f`/`-d`.** That disables the system `zshenv`.
 - **Do not build a persistent shell.** Every call is a new process.
 - **Use `spawn`, not `pi.exec`.** It gives control over env, closed stdin, process-group kill, and head/tail output.

@@ -14,7 +14,7 @@ That has three problems:
 
 1. **Double parsing.** Bash eats one layer of `$`, `\`, quotes, and tabs, so zsh sees a string that has already changed.
 2. **An extra process.** The tree becomes `pi → bash → zsh → command`, which changes `$PPID`, the process group, and signal handling.
-3. **Startup leakage.** zsh also reads your `.zshrc` and everything it loads, so command behaviour can depend on config.
+3. **Startup leakage.** zsh still reads your `.zshenv` — and `.zshrc` when the shell is interactive — plus everything they load, so command behaviour can depend on config.
 
 `pi.zsh` runs zsh directly:
 
@@ -22,7 +22,7 @@ That has three problems:
 pi → zsh → command
 ```
 
-Your `.zshrc` never enters the run, nor does anything it loads. The host environment is inherited the way bash inherits it, so the environment stays the same.
+None of your startup files enter the run — neither `.zshenv` nor `.zshrc`, nor anything they load. The host environment is inherited the way bash inherits it, so the environment stays the same.
 
 ## Install
 
@@ -196,7 +196,7 @@ pi -p --no-session -e ./pi.zsh --tools zsh \
 - `HISTFILE=/dev/null`;
 - `SHELL` is set to the zsh path;
 - the host `FPATH` is removed, zsh sets the system one;
-- the system `/etc/zshenv` is still read, your `.zshrc` is not.
+- the system `/etc/zshenv` is still read; your `.zshenv` and `.zshrc` are not.
 
 If a script needs a non-standard `fpath`, it has to set it explicitly:
 

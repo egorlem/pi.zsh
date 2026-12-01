@@ -1,7 +1,7 @@
 {
   "name": "@egorlem/pi.zsh",
-  "version": "0.1.0",
-  "description": "Pi extension with a non-interactive zsh tool: runs zsh natively, without a bash wrapper.",
+  "version": "0.1.1",
+  "description": "A native zsh tool for the Pi agent: no bash wrapper, no double parsing, and no user startup files in the run.",
   "private": true,
   "type": "module",
   "engines": {
