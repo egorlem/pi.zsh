@@ -2,20 +2,30 @@
 
 ## What this is
 
-A Pi extension with one tool, `zsh`. It runs zsh code natively and non-interactively for zsh-specific tasks. It does not replace `bash`; it complements it.
+A Pi extension with one tool, `zsh`. It runs zsh code natively and
+non-interactively for zsh-specific tasks. It does not replace `bash`; it
+complements it.
 
-The main purpose is to remove the bash layer, extra quoting, and semantic loss when running `.zsh` files, veil modules, themes, prompt code, hooks, and completion files.
+The main purpose is to remove the bash layer, extra quoting, and semantic loss
+when running `.zsh` files, themes, prompt code, hooks, and completion files.
 
-It is distributed as the npm package `@egorlem/pi.zsh` (`pi.extensions` in `package.json`) and can also be loaded from its path.
+It ships as the npm package `@egorlem/pi.zsh` (`pi.extensions` in
+`package.json`, current release `0.1.0`) and can also be loaded from its path.
 
-The `zpty` and `zsh_completion` tools were removed from the active extension. Their code remains in git history (`08276f1`) but is not loaded.
+The `zpty` and `zsh_completion` tools were removed from the active extension.
+Their code remains in git history (`08276f1`) but is not loaded.
 
 ## Getting started
 
 1. Read `.tmp/TODO.md` if it exists locally (`.tmp/` is not part of git).
 2. Look at `index.ts`, `lib/`, and `tools/zsh.ts`.
-3. Do not change the `gwz-zsh-completions` skill without an explicit request.
-4. Do not add external dependencies: everything uses Node builtins and host-provided `typebox`.
+3. Do not change the `zsh-completion` skill without an explicit request. It is
+   not part of this package: the source lives in
+   `../agent-skills/skills/zsh-completion`, and `pi.suit` bundles it as a
+   dependency.
+4. Do not add external dependencies: everything uses Node builtins and
+   host-provided `typebox`.
+5. Public docs are English; Russian drafts stay in `.tmp/`.
 
 ## Hard rules
 
@@ -28,30 +38,32 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 - **Do not build a persistent shell.** Every call is a new process.
 - **Use `spawn`, not `pi.exec`.** It gives control over env, closed stdin, process-group kill, and head/tail output.
 - **`truncated` is not an error.** `isError` is set only for a non-zero exit code or `killed`.
-- **Label errors with a section:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`.
+- **Label errors with a section:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`, `[zshPath]`.
 - **Do not add PTY or completion tools without an explicit request.** Stabilize `zsh` first.
 - **Publish only through `scripts/publish.zsh`.** The repository `package.json` stays `private: true`; the script stages a distributable copy.
 
 ## Structure
 
 ```text
-~/oss/pi.zsh/
-├── index.ts          # registers zsh and the permission gate
+pi.zsh/
+├── index.ts            # registers zsh and the permission gate
 ├── lib/
-│   ├── env.ts        # host env + temp ZDOTDIR/TMPDIR, plain/tty profiles
-│   ├── exec.ts       # spawn, timeout, kill, head+tail, output limit
-│   ├── paths.ts      # path validation and error messages
-│   ├── permissions.ts # permission gate for dangerous zsh commands
-│   ├── settings.ts   # reads zshPath from settings
-│   └── tool-env.ts   # shared cwd/env resolution
-├── tools/zsh.ts      # non-interactive zsh tool
+│   ├── env.ts          # host env + temp ZDOTDIR/TMPDIR, plain/tty profiles
+│   ├── exec.ts         # spawn, timeout, kill, head+tail, output limit
+│   ├── paths.ts        # path validation and error messages
+│   ├── permissions.ts  # permission gate for dangerous zsh commands
+│   ├── settings.ts     # reads zshPath from settings
+│   └── tool-env.ts     # shared cwd/env resolution
+├── tools/zsh.ts        # non-interactive zsh tool
 ├── scripts/publish.zsh # stages .tmp/npm/pi.zsh, validates, publishes
-├── test/env.test.ts  # env.ts tests, Node built-in test runner
-├── package.json      # manifest: files, pi.extensions, peerDependencies
-├── CHANGELOG.md      # release notes, shown by Pi after an update
-├── LICENSE           # WTFPL Ver. III
+├── test/env.test.ts    # env.ts tests, Node built-in test runner
+├── package.json        # manifest: files, pi.extensions, peerDependencies
+├── README.md           # user-facing docs, English
+├── CHANGELOG.md        # release notes, shown by Pi after an update
+├── LICENSE             # WTFPL Ver. III
 ├── .github/workflows/test.yml
-├── .gitignore        # local .tmp/
+├── .gitignore          # local .tmp/
+├── .tmp/               # build output and Russian drafts, not committed
 └── AGENTS.md
 ```
 
@@ -63,7 +75,7 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 - default timeout is 30 s; output limit is 128 KiB per stream;
 - `plain` profile: `TERM=dumb`, `NO_COLOR=1`, `LC_ALL=C`, `COLUMNS=200`;
 - `tty` profile: `TERM=xterm-256color`, `COLORTERM=truecolor`, `COLUMNS=80`, no `NO_COLOR`;
-- `$0=zsh` in script mode, `$0=file` in file mode;
+- `$0=zsh` in script mode, `$0=` the file path in file mode;
 - temporary directories are removed in `finally`.
 
 ## Permission
@@ -71,7 +83,7 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 - `zsh` is annotated with `readOnlyHint: false`, `destructiveHint: true`, and `openWorldHint: true`;
 - `lib/permissions.ts` listens for `tool_call` events for `zsh`;
 - it checks `script`, `file` (up to 128 KiB), and `args`;
-- dangerous patterns include `rm -rf`, `sudo`/`doas`, `mkfs`, `dd of=`, `chmod/chown 777`, `shutdown`/`reboot`, `systemctl start|stop|restart|...`, and writes to `/dev/sd*`;
+- dangerous patterns include `rm` with `-r`/`-f`, `sudo`/`doas`, `mkfs`, `dd ... of=`, `chmod`/`chown ... 777`, `shutdown`/`reboot`/`poweroff`/`halt`, `systemctl start|stop|restart|...`, and writes to `/dev/sd*`;
 - on a match, it calls `ctx.ui.confirm` in the TUI and blocks execution in non-UI modes;
 - it can be disabled with the extension setting `"zshPermissionGate": false`;
 - this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
@@ -81,17 +93,17 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 Automated tests use the Node built-in test runner and native TypeScript stripping:
 
 ```bash
-cd ~/oss/pi.zsh
+cd ~/oss/ai-sources/pi.zsh
 npm test
 npm run test:coverage
 ```
 
-`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. CI runs `npm test` on push and pull request.
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `lib/exec.ts`, `lib/permissions.ts`, and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
 
 ## Publishing
 
 ```bash
-cd ~/oss/pi.zsh
+cd ~/oss/ai-sources/pi.zsh
 ./scripts/publish.zsh --no-publish      # stage + validate the tarball
 ./scripts/publish.zsh --no-publish --smoke
 ./scripts/publish.zsh --dry-run         # npm publish --dry-run
@@ -104,16 +116,18 @@ cd ~/oss/pi.zsh
 - Host-provided packages (`@earendil-works/*`, `typebox`) stay in `peerDependencies` with `"*"`, never in `dependencies`.
 - `--no-publish` is the normal check; publishing, tagging, and version bumps stay with the maintainer.
 
-Manual smoke test:
+## Smoke tests
+
+From the repository, one file:
 
 ```bash
-cd ~/oss/pi.zsh
+cd ~/oss/ai-sources/pi.zsh
 pi -p --no-session --no-extensions -e ./index.ts --tools zsh \
   'Use the zsh tool with script exactly: print -r -- smoke-ok
 Report stdout and exit code.'
 ```
 
-Loading through `settings.extensions`:
+As an installed package, from any directory:
 
 ```bash
 cd /tmp
@@ -122,21 +136,29 @@ pi -p --no-session --tools zsh \
 Report stdout and exit code.'
 ```
 
-Environment:
+From the registry, without touching settings:
+
+```bash
+cd /tmp
+pi -p --no-session -e npm:@egorlem/pi.zsh --tools zsh \
+  'Use the zsh tool with script exactly: print -r -- npm-ok
+Report stdout and exit code.'
+```
+
+Environment and temp cleanup:
 
 ```bash
 pi -p --no-session --tools zsh \
   'Use the zsh tool with script exactly: print -r -- "HOME=$HOME ZDOTDIR=$ZDOTDIR"
 Report stdout exactly.'
-```
-
-Expected: `HOME` is the real home directory, `ZDOTDIR` is `/tmp/pi-zsh-.../zdotdir`, and `FPATH` is the system path.
-
-Temp cleanup:
-
-```bash
 find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 ```
+
+Expected: `HOME` is the real home directory, `ZDOTDIR` is `/tmp/pi-zsh-.../zdotdir`, `FPATH` is the system path, and no temp root survives the call.
+
+Do not run the `-e npm:` smoke test while the same package is also installed
+from a path: Pi reports `Tool "zsh" conflicts` because two sources provide the
+same tool. Use one source at a time.
 
 ## Not done yet
 
@@ -147,7 +169,7 @@ find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 - The zsh floor is documented as 5.0.8 but was never exercised; the host here
   runs 5.9. One smoke run on 5.0.8 would settle it.
 - Custom rendering.
-- macOS tests.
+- macOS tests, and tests for `lib/exec.ts`, `lib/permissions.ts`, `tools/zsh.ts`.
 - Full output on truncation (currently head+tail only).
 
 ## Do not
@@ -156,5 +178,5 @@ find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 - Do not add `envMode` until explicitly requested.
 - Do not inherit `FPATH`.
 - Do not build a sandbox.
-- Do not change the skill without a request.
+- Do not change the `zsh-completion` skill without a request.
 - Do not bring back `zpty`/`zsh_completion` without a separate decision.
