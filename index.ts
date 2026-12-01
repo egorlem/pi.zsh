@@ -5,8 +5,10 @@
  * execution, path checks) and tools/ (tool schemas and orchestration).
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { registerZptyTool } from "./tools/zpty.ts";
 import { registerZshTool } from "./tools/zsh.ts";
 
 export default function zshExtension(pi: ExtensionAPI): void {
   registerZshTool(pi);
+  registerZptyTool(pi);
 }
