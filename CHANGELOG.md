@@ -11,6 +11,10 @@ All notable changes to this package are documented here. Versions follow [Semant
 - `scripts/publish.zsh`: stages a clean package in `.tmp/npm/pi.zsh`, validates the manifest and tarball, then publishes.
 - WTFPL Ver. III `LICENSE` text (previously an empty tracked file).
 
+### Documentation
+
+- README rewritten in English for the npm listing: install from npm, from git, and for a single run; enabling the tool inside Pi; usage with `script`/`file`, `args`, and `cwd`; extension settings; environment, zsh lookup, and the permission gate; result and `details` with a screenshot; diagnostics for every error label; limitations. Colophon added.
+
 ### Notes
 
 - The package ships TypeScript sources; Pi loads them through jiti, so there is no compile step.
