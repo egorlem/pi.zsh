@@ -1,13 +1,49 @@
 {
-  "name": "pi.zsh",
-  "version": "0.0.0",
+  "name": "@egorlem/pi.zsh",
+  "version": "0.1.0",
+  "description": "Pi extension with a non-interactive zsh tool: runs zsh natively, without a bash wrapper.",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "zsh",
+    "shell",
+    "zsh-tool"
+  ],
+  "homepage": "https://github.com/egorlem/pi.zsh#readme",
+  "bugs": {
+    "url": "https://github.com/egorlem/pi.zsh/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/egorlem/pi.zsh.git"
+  },
+  "license": "WTFPL",
+  "author": "Egor Lem",
+  "files": [
+    "index.ts",
+    "lib/",
+    "tools/",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
   "scripts": {
     "test": "node --test test/*.test.ts",
-    "test:coverage": "node --test --experimental-test-coverage test/*.test.ts"
+    "test:coverage": "node --test --experimental-test-coverage test/*.test.ts",
+    "pack": "./scripts/publish.zsh --no-publish"
   }
 }
