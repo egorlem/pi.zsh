@@ -7,25 +7,38 @@
  * interpolated into shell code.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { Type, type Static } from "typebox";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Type, type Static } from "typebox";
 import type { Profile } from "../lib/env.ts";
 import { resolveZshPath, runZsh, type RunResult } from "../lib/exec.ts";
 import { errorMessage } from "../lib/paths.ts";
 import { readZshPathSetting } from "../lib/settings.ts";
 import { resolveToolCwd, resolveToolEnv } from "../lib/tool-env.ts";
 
+const UNAVAILABLE_MESSAGE =
+  "[zpty] zpty is not available on this system";
+
 const DEFAULT_PROFILE: Profile = "tty";
 const DEFAULT_TIMEOUT_MS = 60_000;
 const DEFAULT_WAIT_MS = 200;
+
+// Сколько ждать первый вывод после старта внутреннего shell. Для fixture
+// `.zshrc` это важно: файл может выполняться заметно дольше, чем голый zsh.
+const DEFAULT_STARTUP_WAIT_MS = 2000;
 
 const stepSchema = Type.Object({
   send: Type.Optional(
     Type.String({
       description: "Text to send to the interactive shell, followed by Enter.",
+    }),
+  ),
+  keys: Type.Optional(
+    Type.String({
+      description:
+        "Raw bytes to send without Enter, for example a literal TAB for completion tests.",
     }),
   ),
   waitMs: Type.Optional(
@@ -44,6 +57,20 @@ const stepSchema = Type.Object({
 });
 
 const parameters = Type.Object({
+  startup: Type.Optional(
+    Type.Union([Type.Literal("clean"), Type.Literal("zdotdir")], {
+      description:
+        "Startup mode. clean: zsh -f -i with no rc files. zdotdir: zsh -d -i, so the fixture ZDOTDIR/.zshrc is loaded while global rc files are skipped. Default: clean.",
+    }),
+  ),
+  startupWaitMs: Type.Optional(
+    Type.Integer({
+      minimum: 0,
+      maximum: 10_000,
+      description:
+        "How long to wait for initial startup output. Default: 2000.",
+    }),
+  ),
   setup: Type.Optional(
     Type.String({
       description:
@@ -110,21 +137,44 @@ interface StepResult {
 }
 
 const HARNESS = String.raw`
+# zpty — модуль zsh, который создаёт PTY и позволяет писать в него и читать из него.
+# Если модуля нет, печатаем маркер UNAVAILABLE и выходим с кодом 77.
 zmodload zsh/zpty 2>/dev/null || { print -r -- "__PI_"$PI_PTY_TOKEN"_UNAVAILABLE__"; exit 77; }
+# zselect нужен как переносимый таймер: -t 1 — примерно 10 мс.
 zmodload zsh/zselect 2>/dev/null
 
+# control-каталог и token приходят из env, count/startup/wait — из argv.
 dir=$PI_PTY_DIR
 token=$PI_PTY_TOKEN
 count=$1
+startup=$2
+if [[ -z $startup ]]; then startup=clean; fi
+startup_wait=$3
+if [[ -z $startup_wait ]]; then startup_wait=2000; fi
+# Уникальный префикс маркеров. Нужен, чтобы не спутать вывод пользователя
+# с границами startup/setup/шагов.
 prefix="__PI_"$token
 
-zpty z 'zsh -f -i' 2>/dev/null || { print -r -- $prefix"_UNAVAILABLE__"; exit 77; }
+# clean: -f отключает все rc-файлы.
+# zdotdir: -d отключает только глобальные rc, а fixture .zshrc из ZDOTDIR читается.
+# -i в обоих случаях включает интерактивный режим и ZLE.
+if [[ $startup == zdotdir ]]; then
+  zpty z 'zsh -d -i' 2>/dev/null || { print -r -- $prefix"_UNAVAILABLE__"; exit 77; }
+else
+  zpty z 'zsh -f -i' 2>/dev/null || { print -r -- $prefix"_UNAVAILABLE__"; exit 77; }
+fi
 
+# drain: быстро вычитывает всё, что уже накопилось в PTY.
+# Нужен после старта shell и после setup, чтобы старый prompt/шум
+# не попал в следующий шаг.
 drain() {
   local chunk
   while zpty -r -t z chunk 2>/dev/null; do :; done
 }
 
+# read_for: собирает вывод примерно ms миллисекунд.
+# Если данные есть — читает; если нет — ждёт 10 мс через zselect.
+# Так шаг не зависит от фиксированного sleep и работает быстрее.
 read_for() {
   local ms=$1
   local i=0
@@ -142,11 +192,25 @@ read_for() {
   print -r -- "$out"
 }
 
-zpty -w -n z 'PROMPT=""; RPROMPT=""; PS1=""; PS2=""; unsetopt zle_bracketed_paste'
-zpty -w -n z $'\n'
-read_for 300 >/dev/null
+# Собираем первое, что вывел shell. В режиме zdotdir здесь будет вывод
+# fixture .zshenv/.zshrc и его prompt; в clean — стартовый prompt.
+print -r -- $prefix"_STARTUP_BEGIN__"
+startup_out=$(read_for "$startup_wait")
+print -r -- "$startup_out"
+print -r -- $prefix"_STARTUP_END__"
+
+# В clean-режиме prompt не нужен: сбрасываем его для предсказуемого вывода.
+# В zdotdir-режиме НЕ трогаем PROMPT: fixture .zshrc мог его выставить,
+# и именно это мы хотим проверить.
+if [[ $startup != zdotdir ]]; then
+  zpty -w -n z 'PROMPT=""; RPROMPT=""; PS1=""; PS2=""; unsetopt zle_bracketed_paste'
+  zpty -w -n z $'\n'
+  read_for 300 >/dev/null
+fi
 drain
 
+# Probe: проверяем не только загрузку zpty, но и то, что внутренний shell
+# реально принимает ввод и отвечает. Это важнее, чем просто zmodload.
 zpty -w -n z "print -r -- '__PI_"$token"_READY__'"
 zpty -w -n z $'\n'
 probe=$(read_for 2000)
@@ -157,6 +221,9 @@ if [[ $probe != *$prefix"_READY__"* ]]; then
 fi
 print -r -- $prefix"_READY__"
 
+# setup — обычный zsh-код, прочитанный из файла. Он выполняется в том же
+# интерактивном shell, что и шаги, поэтому выставленные переменные,
+# prompt и widgets сохраняются.
 if [[ -f $dir/setup ]]; then
   setup=$(<"$dir/setup")
   if [[ -n $setup ]]; then
@@ -168,6 +235,9 @@ if [[ -f $dir/setup ]]; then
   fi
 fi
 
+# Шаги. Перед каждым шагом печатаем BEGIN-маркер, после — END.
+# TypeScript потом вырежет всё между ними и проверит expect/reject.
+# send всегда дополняется Enter; для чистого TAB без Enter API пока нет.
 integer i
 for (( i = 0; i < count; i++ )); do
   print -r -- $prefix"_STEP_"$i"_BEGIN__"
@@ -175,7 +245,10 @@ for (( i = 0; i < count; i++ )); do
   if [[ -f $dir/step$i.wait ]]; then
     waitms=$(<"$dir/step$i.wait")
   fi
-  if [[ -f $dir/step$i.send ]]; then
+  if [[ -f $dir/step$i.keys ]]; then
+    keys=$(<"$dir/step$i.keys")
+    zpty -w -n z "$keys"
+  elif [[ -f $dir/step$i.send ]]; then
     send=$(<"$dir/step$i.send")
     zpty -w -n z "$send"
     zpty -w -n z $'\n'
@@ -184,6 +257,7 @@ for (( i = 0; i < count; i++ )); do
   print -r -- $prefix"_STEP_"$i"_END__"
 done
 
+# Закрываем PTY и внутренний shell.
 zpty -d z
 `;
 
@@ -205,15 +279,18 @@ function buildText(
   killed: boolean,
   truncated: boolean,
   durationMs: number,
+  startup: string,
+  startupOutput: string | undefined,
   setupOutput: string | undefined,
   steps: StepResult[],
   error: string | undefined,
 ): string {
   const sections = [
-    `pty: ${backend} · probe ${probe} · exit ${exitCode}${killed ? " · killed" : ""}${truncated ? " · truncated" : ""} · ${durationMs}ms`,
+    `pty: ${backend} · probe ${probe} · startup ${startup} · exit ${exitCode}${killed ? " · killed" : ""}${truncated ? " · truncated" : ""} · ${durationMs}ms`,
   ];
 
   if (error) sections.push(error);
+  if (startupOutput) sections.push(`--- startup (${startup}) ---\n${startupOutput.replace(/\n$/, "")}`);
   if (setupOutput) sections.push(`--- setup ---\n${setupOutput.replace(/\n$/, "")}`);
 
   for (const step of steps) {
@@ -237,6 +314,9 @@ async function writeStepFiles(
 
     if (step.send !== undefined) {
       await writeFile(join(dir, `step${index}.send`), step.send, "utf8");
+    }
+    if (step.keys !== undefined) {
+      await writeFile(join(dir, `step${index}.keys`), step.keys, "utf8");
     }
     await writeFile(
       join(dir, `step${index}.wait`),
@@ -271,6 +351,13 @@ export function registerZptyTool(pi: ExtensionAPI): void {
       const input = params as ZptyParameters;
       const steps = input.steps ?? [];
       const profile = input.profile ?? DEFAULT_PROFILE;
+      const startup = input.startup ?? "clean";
+      const startupWaitMs = input.startupWaitMs ?? DEFAULT_STARTUP_WAIT_MS;
+
+      if (startup === "zdotdir" && !input.zdotdir) {
+        throw new Error("[zdotdir] required when startup=zdotdir");
+      }
+
       const token = randomBytes(8).toString("hex");
       const prefix = `__PI_${token}`;
       const cwd = resolveToolCwd(ctx.cwd, input.cwd);
@@ -296,7 +383,14 @@ export function registerZptyTool(pi: ExtensionAPI): void {
         let result: RunResult;
         try {
           result = await runZsh(
-            ["-c", HARNESS, "zsh", String(steps.length)],
+            [
+              "-c",
+              HARNESS,
+              "zsh",
+              String(steps.length),
+              startup,
+              String(startupWaitMs),
+            ],
             {
               cwd,
               env: {
@@ -328,6 +422,14 @@ export function registerZptyTool(pi: ExtensionAPI): void {
         const probeFailed = result.stdout.includes(`${prefix}_PROBE_FAILED__`);
         const probeOk = !unavailable && !probeFailed && result.stdout.includes(`${prefix}_READY__`);
 
+        // Начальный вывод shell: в zdotdir здесь видно, что загрузил fixture.
+        const startupOutput = section(
+          result.stdout,
+          `${prefix}_STARTUP_BEGIN__`,
+          `${prefix}_STARTUP_END__`,
+        );
+
+        // Вывод setup не обязателен: setup может быть пустым.
         const setupOutput = section(
           result.stdout,
           `${prefix}_SETUP_BEGIN__`,
@@ -357,6 +459,7 @@ export function registerZptyTool(pi: ExtensionAPI): void {
             ok: !missing && expectOk && rejectOk,
             output,
             send: step.send,
+            keys: step.keys,
             ...(error ? { error } : {}),
           };
         });
@@ -373,7 +476,7 @@ export function registerZptyTool(pi: ExtensionAPI): void {
 
         const failedSteps = stepResults.filter((step) => !step.ok);
         const error = unavailable
-          ? "[zpty] zpty unavailable"
+          ? UNAVAILABLE_MESSAGE
           : probeFailed
             ? "[zpty] zpty probe failed"
             : result.killed
@@ -396,6 +499,8 @@ export function registerZptyTool(pi: ExtensionAPI): void {
               result.killed,
               result.truncated,
               result.durationMs,
+              startup,
+              startupOutput,
               setupOutput,
               stepResults,
               error,
@@ -409,6 +514,8 @@ export function registerZptyTool(pi: ExtensionAPI): void {
             killed: result.killed,
             truncated: result.truncated,
             durationMs: result.durationMs,
+            startup,
+            startupOutput,
             setupOutput,
             steps: stepResults,
             ...(error ? { error } : {}),

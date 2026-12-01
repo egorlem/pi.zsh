@@ -9,7 +9,7 @@ Pi extension с тулами `zsh` и `zpty` — нативный исполни
 ## С чего начать
 
 1. Прочитай `TODO.md` рядом.
-2. Посмотри `index.ts`, `lib/`, `tools/zsh.ts`, `tools/zpty.ts`.
+2. Посмотри `index.ts`, `lib/`, `tools/zsh.ts`, `tools/zpty.ts`, `tools/zsh-completion.ts`.
 3. Не меняй `gwz-zsh-completions` skill без явной просьбы.
 4. Не добавляй внешние зависимости без необходимости. Сейчас всё на Node builtins и host-provided `typebox`.
 
@@ -24,7 +24,7 @@ Pi extension с тулами `zsh` и `zpty` — нативный исполни
 - **`spawn`, а не `pi.exec`.** Нужен контроль над env, закрытый stdin, kill process group, head+tail.
 - **`truncated` — не ошибка.** `isError` только на ненулевой exit code и `killed`.
 - **Ошибки маркировать секцией:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`.
-- **Не добавлять `node-pty` по умолчанию.** Сейчас `zpty` использует только `zsh/zpty`; fallback `python3`/`script` ещё не сделан.
+- **Fallback не делаем.** `zpty` использует только `zsh/zpty`. Если модуля нет — понятная ошибка, а не переход на `python3`/`script`/`node-pty`.
 
 ## Структура
 
@@ -37,8 +37,9 @@ Pi extension с тулами `zsh` и `zpty` — нативный исполни
 │   ├── paths.ts      # проверка/резолв путей и сообщения об ошибках
 │   ├── settings.ts   # чтение zshPath из settings
 │   └── tool-env.ts   # общий резолв cwd/env для тулов
-├── tools/zsh.ts      # неинтерактивный zsh
-├── tools/zpty.ts     # интерактивный zsh через zpty
+├── tools/zsh.ts             # неинтерактивный zsh
+├── tools/zpty.ts            # интерактивный zsh через zpty
+├── tools/zsh-completion.ts  # list/register/tab для completion-файлов
 ├── TODO.md
 ├── TODO-SKILL.md
 └── AGENTS.md
@@ -56,6 +57,30 @@ Pi extension с тулами `zsh` и `zpty` — нативный исполни
 - профиль `tty`: `TERM=xterm-256color`, `COLORTERM=truecolor`, `COLUMNS=80`, без `NO_COLOR`;
 - `$0=zsh` в script-режиме, `$0=file` в file-режиме;
 - временные каталоги удаляются в `finally`.
+
+## Контракт `zpty`
+
+- `startup`: `"clean"` (по умолчанию) или `"zdotdir"`;
+- `startup: "clean"` → внутренний `zsh -f -i`, prompt сбрасывается;
+- `startup: "zdotdir"` → `zsh -d -i`, читается fixture `.zshenv`/`.zshrc` из `ZDOTDIR`, глобальные rc пропускаются;
+- `startup: "zdotdir"` требует явный `zdotdir`, иначе `[zdotdir] required when startup=zdotdir`;
+- `startupWaitMs` — сколько ждать первый вывод, по умолчанию 2000;
+- `setup` выполняется после startup в том же shell;
+- `steps[]`: `send`, `keys`, `waitMs`, `expect`, `reject`;
+- `send` — текст + Enter; `keys` — сырые байты без Enter, например TAB;
+- вывод сырой, с ANSI/ZLE-артефактами;
+- результат содержит `startup`, `startupOutput`, `ptyBackend`, `ptyProbe`, `steps`;
+- fallback нет: только `zsh/zpty`; при отсутствии — `zpty is not available on this system`.
+
+## Контракт `zsh_completion`
+
+- `action`: `"list" | "register" | "tab"`;
+- `fpathDir` обязателен для всех действий;
+- `list` запускает `compinit` и показывает команды, чьи функции лежат в `fpathDir`;
+- `register` проверяет `_comps[command]` и `whence` для `_cmd`; при отсутствии mapping пробует `compdef`;
+- `tab` требует `line`, запускает `zpty`, набирает строку, отправляет TAB дважды и возвращает сырой `output` + нормализованные `lines`;
+- `tab` использует `expect`/`reject`; точный массив кандидатов не парсится;
+- `tab` требует активный `zpty`; fallback нет, при недоступности — `ptyBackend: none`.
 
 ## Как тестировать
 
@@ -117,9 +142,6 @@ Report ptyBackend, probe, step status, and exit code.'
 
 ## Что ещё не сделано
 
-- PTY-бэкенды `python3`/`script` и деградация без PTY.
-- `zpty`: fixture `.zshrc` через `zsh -d -i`.
-- `zsh_completion`.
 - Кастомный рендер.
 - Permission-интеграция.
 - macOS-тесты.
@@ -137,7 +159,7 @@ Report ptyBackend, probe, step status, and exit code.'
 ## Среда
 
 - Fedora/Bazzite, `/usr/bin/zsh`, Node 22.
-- `zpty` на Linux обычно работает, на macOS может отсутствовать/зависать — нужен probe и fallback.
+- `zpty` на Linux обычно работает, на macOS может отсутствовать/зависать — нужен probe; при отсутствии — понятная ошибка, без fallback.
 - `node-pty` в pi не поставляется.
 - Путь к zsh берётся из настройки расширения `zshPath`. Если она задана, но не указывает на исполняемый zsh — ошибка `[zshPath]`, без тихого fallback. Если не задана/пустая — auto-detect: `$SHELL`, системные пути, Homebrew/Linuxbrew, `~/.local/bin`. `shellPath` Pi не используется, чтобы не конфликтовать с bash-тулом.
 - Env: host env наследуется; `HOME` — host, `ZDOTDIR`/`TMPDIR` — temp, `HISTFILE=/dev/null`, host `FPATH` удаляется, zsh выставляет системный. Профиль `plain` ставит `TERM=dumb`, `NO_COLOR=1`, `LC_ALL=C`; `tty` — цветной TERM и удаляет `NO_COLOR`.
