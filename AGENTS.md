@@ -6,6 +6,8 @@ A Pi extension with one tool, `zsh`. It runs zsh code natively and non-interacti
 
 The main purpose is to remove the bash layer, extra quoting, and semantic loss when running `.zsh` files, veil modules, themes, prompt code, hooks, and completion files.
 
+It is distributed as the npm package `@egorlem/pi.zsh` (`pi.extensions` in `package.json`) and can also be loaded from its path.
+
 The `zpty` and `zsh_completion` tools were removed from the active extension. Their code remains in git history (`08276f1`) but is not loaded.
 
 ## Getting started
@@ -28,6 +30,7 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 - **`truncated` is not an error.** `isError` is set only for a non-zero exit code or `killed`.
 - **Label errors with a section:** `[input]`, `[cwd]`, `[home]`, `[zdotdir]`, `[env]`, `[file]`, `[zsh]`.
 - **Do not add PTY or completion tools without an explicit request.** Stabilize `zsh` first.
+- **Publish only through `scripts/publish.zsh`.** The repository `package.json` stays `private: true`; the script stages a distributable copy.
 
 ## Structure
 
@@ -42,8 +45,11 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 │   ├── settings.ts   # reads zshPath from settings
 │   └── tool-env.ts   # shared cwd/env resolution
 ├── tools/zsh.ts      # non-interactive zsh tool
+├── scripts/publish.zsh # stages .tmp/npm/pi.zsh, validates, publishes
 ├── test/env.test.ts  # env.ts tests, Node built-in test runner
-├── package.json      # test scripts, no dependencies
+├── package.json      # manifest: files, pi.extensions, peerDependencies
+├── CHANGELOG.md      # release notes, shown by Pi after an update
+├── LICENSE           # WTFPL Ver. III
 ├── .github/workflows/test.yml
 ├── .gitignore        # local .tmp/
 └── AGENTS.md
@@ -81,6 +87,22 @@ npm run test:coverage
 ```
 
 `test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. CI runs `npm test` on push and pull request.
+
+## Publishing
+
+```bash
+cd ~/oss/pi.zsh
+./scripts/publish.zsh --no-publish      # stage + validate the tarball
+./scripts/publish.zsh --no-publish --smoke
+./scripts/publish.zsh --dry-run         # npm publish --dry-run
+./scripts/publish.zsh                   # publish to npm
+```
+
+- There is no compile step: Pi loads TypeScript through jiti, so the build only stages files in `.tmp/npm/pi.zsh`.
+- The staged `package.json` drops `private` and `scripts`; everything else is copied from the repository manifest, so `files`, `pi.extensions`, and `peerDependencies` are authored in one place.
+- `test/`, `.github/`, `AGENTS.md`, and `scripts/` never enter the tarball; the script fails if any of them appear.
+- Host-provided packages (`@earendil-works/*`, `typebox`) stay in `peerDependencies` with `"*"`, never in `dependencies`.
+- `--no-publish` is the normal check; publishing, tagging, and version bumps stay with the maintainer.
 
 Manual smoke test:
 
