@@ -140,6 +140,12 @@ find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 
 ## Not done yet
 
+- Supported platforms are undocumented: the README names macOS and Linux
+  implicitly through the zsh path search and says nothing about Windows. Check
+  `lib/exec.ts` (`spawn` options, `detached`, process-group kill) before
+  writing anything.
+- The zsh floor is documented as 5.0.8 but was never exercised; the host here
+  runs 5.9. One smoke run on 5.0.8 would settle it.
 - Custom rendering.
 - macOS tests.
 - Full output on truncation (currently head+tail only).
