@@ -181,6 +181,27 @@ openWorldHint: true
 
 Вывод ограничен 128 КиБ на поток: сохраняются начало и конец, середина заменяется маркером.
 
+## Тесты
+
+Тесты не требуют зависимостей: используется встроенный `node:test`, а Node 22.18+ сам снимает TypeScript-типы.
+
+```bash
+npm test
+npm run test:coverage
+```
+
+`test/env.test.ts` покрывает `lib/env.ts`:
+
+- профили `plain` и `tty`;
+- наследование host env и приоритет `extra`;
+- удаление host `FPATH` и `NO_COLOR` в `tty`;
+- fallback для `HOME`, `PATH`, `SHELL`;
+- пользовательские `home`/`zdotdir` и их сохранность после cleanup;
+- удаление сгенерированного temp root;
+- ошибки `[home]`/`[zdotdir]` без утечки временных каталогов.
+
+CI: `.github/workflows/test.yml` запускает `npm test` на push и pull request.
+
 ## Ограничения
 
 - Только неинтерактивный zsh. PTY, ZLE и интерактивные completion-тесты в активную версию не входят.

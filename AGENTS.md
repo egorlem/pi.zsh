@@ -42,6 +42,9 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 │   ├── settings.ts   # reads zshPath from settings
 │   └── tool-env.ts   # shared cwd/env resolution
 ├── tools/zsh.ts      # non-interactive zsh tool
+├── test/env.test.ts  # env.ts tests, Node built-in test runner
+├── package.json      # test scripts, no dependencies
+├── .github/workflows/test.yml
 ├── .gitignore        # local .tmp/
 └── AGENTS.md
 ```
@@ -68,6 +71,18 @@ The `zpty` and `zsh_completion` tools were removed from the active extension. Th
 - this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
 
 ## Testing
+
+Automated tests use the Node built-in test runner and native TypeScript stripping:
+
+```bash
+cd ~/oss/pi.zsh
+npm test
+npm run test:coverage
+```
+
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. CI runs `npm test` on push and pull request.
+
+Manual smoke test:
 
 ```bash
 cd ~/oss/pi.zsh
