@@ -1,16 +1,15 @@
 /**
  * zsh extension entry point.
  *
- * Only registers tools. Runtime logic lives in lib/ (environment, process
- * execution, path checks) and tools/ (tool schemas and orchestration).
+ * Currently exposes only the non-interactive `zsh` tool. PTY and completion
+ * tools were removed from the active extension; their code remains in git
+ * history (commit 08276f1) for a later, smaller reintroduction.
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { registerZshCompletionTool } from "./tools/zsh-completion.ts";
-import { registerZptyTool } from "./tools/zpty.ts";
+import { registerZshPermissionGate } from "./lib/permissions.ts";
 import { registerZshTool } from "./tools/zsh.ts";
 
 export default function zshExtension(pi: ExtensionAPI): void {
   registerZshTool(pi);
-  registerZptyTool(pi);
-  registerZshCompletionTool(pi);
+  registerZshPermissionGate(pi);
 }
