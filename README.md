@@ -228,7 +228,7 @@ Both modes share the rest:
 - `HISTFILE=/dev/null`;
 - `SHELL` is set to the zsh path.
 
-If a script needs a non-standard `fpath`, it has to set it explicitly:
+In `isolated` mode a script that needs a non-standard `fpath` has to set it explicitly:
 
 ```zsh
 fpath=(/path/to/functions $fpath)

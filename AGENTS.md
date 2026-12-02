@@ -32,7 +32,7 @@ Their code remains in git history (`08276f1`) but is not loaded.
 - **Bash is the default.** Use `zsh` only for zsh-only syntax, `.zsh` files, and zsh-heavy tasks.
 - **Do not run zsh through `bash -c`.** Use a direct `spawn` with argv.
 - **Inherit the host env**, like bash. `ZDOTDIR` and `TMPDIR` are temporary; `HOME` is the host home; `HISTFILE=/dev/null`.
-- **Remove host `FPATH`.** The script must set `fpath` itself when completion directories are needed.
+- **Drop host `FPATH` only in `isolated` mode.** There the shell gets the system `fpath` and a script that needs more must set it itself. `interactive` keeps the user's `FPATH` on purpose — that is what the mode is for.
 - **Startup is a user choice, not a tool parameter.** `zshStartup: "interactive"` (default) keeps the user's `ZDOTDIR`/`FPATH` and runs with `-i`, so `.zshenv`, `.zshrc`, `fpath`, aliases, and functions are the user's; `"isolated"` is the opt-in clean shell — temporary `ZDOTDIR`, host `FPATH` dropped, no user startup files. Never let the model pick a mode per call.
 - **Do not pass `-f`/`-d`.** That disables the system `zshenv`.
 - **Do not build a persistent shell.** Every call is a new process.
@@ -110,7 +110,7 @@ npm test
 npm run test:coverage
 ```
 
-`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `test/settings.test.ts` covers `zshPath`/`zshStartup` parsing, including the rejection of an unknown mode. `test/settings-write.test.ts` covers the settings patch: missing and empty files, preserved keys, invalid JSON, and no temp file left behind. `commands/zsh-settings.ts` has no tests of its own: the handler needs a Pi host, so it is exercised by running `/zsh` in a scratch agent directory. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` handling per mode, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `test/settings.test.ts` covers `zshPath`/`zshStartup` parsing, including the rejection of an unknown mode. `test/settings-write.test.ts` covers the settings patch: missing and empty files, preserved keys, invalid JSON, and no temp file left behind. `commands/zsh-settings.ts` has no tests of its own: the handler needs a Pi host, so it is exercised by running `/zsh` in a scratch agent directory. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
 
 ## Publishing
 
@@ -166,7 +166,7 @@ Report stdout exactly.'
 find /tmp -maxdepth 1 -name 'pi-zsh-*' | wc -l   # 0
 ```
 
-Expected: `HOME` is the real home directory, `ZDOTDIR` is `/tmp/pi-zsh-.../zdotdir`, `FPATH` is the system path, and no temp root survives the call.
+Expected in the default `interactive` mode: `HOME` is the real home directory, `ZDOTDIR` is the user's own (often unset, so empty here), the shell is interactive with the user's `fpath`, and no temp root survives the call. In `isolated`: `ZDOTDIR` is `/tmp/pi-zsh-.../zdotdir` and `fpath` is the system one.
 
 Do not run the `-e npm:` smoke test while the same package is also installed
 from a path: Pi reports `Tool "zsh" conflicts` because two sources provide the
@@ -188,7 +188,7 @@ same tool. Use one source at a time.
 
 - Do not use `zsh` for ordinary shell commands.
 - Do not add `envMode` until explicitly requested.
-- Do not inherit `FPATH`.
+- Do not inherit host `FPATH` in `isolated` mode; `interactive` keeps it deliberately.
 - Do not build a sandbox.
 - Do not change the `zsh-completion` skill without a request.
 - Do not bring back `zpty`/`zsh_completion` without a separate decision.
