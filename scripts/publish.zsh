@@ -65,6 +65,7 @@ typeset -ga RUNTIME_FILES=(
   lib/settings.ts
   lib/tool-env.ts
   tools/zsh.ts
+  commands/zsh-settings.ts
   README.md
   CHANGELOG.md
   LICENSE
@@ -77,6 +78,7 @@ typeset -ga COPY_ENTRIES=(
   index.ts
   lib
   tools
+  commands
   README.md
   CHANGELOG.md
   LICENSE

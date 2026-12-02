@@ -46,17 +46,21 @@ Their code remains in git history (`08276f1`) but is not loaded.
 
 ```text
 pi.zsh/
-├── index.ts            # registers zsh and the permission gate
+├── index.ts            # registers zsh, the gate, and /zsh
 ├── lib/
 │   ├── env.ts          # host env + temp ZDOTDIR/TMPDIR, plain/tty profiles
 │   ├── exec.ts         # spawn, timeout, kill, head+tail, output limit
 │   ├── paths.ts        # path validation and error messages
 │   ├── permissions.ts  # permission gate for dangerous zsh commands
 │   ├── settings.ts     # reads zshPath from settings
+│   ├── settings-write.ts # patches settings.json for extension keys
 │   └── tool-env.ts     # shared cwd/env resolution
 ├── tools/zsh.ts        # non-interactive zsh tool
+├── commands/zsh-settings.ts # /zsh: turns the permission gate on or off
 ├── scripts/publish.zsh # stages .tmp/npm/pi.zsh, validates, publishes
 ├── test/env.test.ts    # env.ts tests, Node built-in test runner
+├── test/permissions.test.ts # dialog preview tests
+├── test/settings-write.test.ts # settings.json patch tests
 ├── package.json        # manifest: files, pi.extensions, peerDependencies
 ├── README.md           # user-facing docs, English
 ├── CHANGELOG.md        # release notes, shown by Pi after an update
@@ -88,6 +92,13 @@ pi.zsh/
 - it can be disabled with the extension setting `"zshPermissionGate": false`;
 - this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
 
+## `/zsh` command
+
+- `commands/zsh-settings.ts` registers `/zsh`: `on`, `off`, `show`, or a settings list built on `SettingsList` from `@earendil-works/pi-tui` (Enter/Space cycles, Escape closes), the same widget Pi's `/settings` uses, framed with `DynamicBorder` above and below (the border colour is passed explicitly because jiti gives the module its own theme copy);
+- it writes `<agent-dir>/settings.json` through `lib/settings-write.ts` (temp file + rename, other keys preserved); project settings are never touched;
+- Pi has no setter for extension keys, so the JSON is written directly; a running session keeps settings in memory and `/reload` re-reads them, which the notification says;
+- without a UI and without an explicit `on`/`off` it only reports the state.
+
 ## Testing
 
 Automated tests use the Node built-in test runner and native TypeScript stripping:
@@ -98,7 +109,7 @@ npm test
 npm run test:coverage
 ```
 
-`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `test/settings-write.test.ts` covers the settings patch: missing and empty files, preserved keys, invalid JSON, and no temp file left behind. `commands/zsh-settings.ts` has no tests of its own: the handler needs a Pi host, so it is exercised by running `/zsh` in a scratch agent directory. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
 
 ## Publishing
 

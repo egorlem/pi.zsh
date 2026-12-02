@@ -115,6 +115,24 @@ Both settings are read from `settings.json`, personal or project:
 
 See "Path to zsh" and "Permission" below.
 
+### Turning the gate on and off
+
+`/zsh` opens the tool's settings. For now there is one switch — the permission
+gate — and the choice is remembered:
+
+```text
+/zsh          # asks, when a UI is available
+/zsh on
+/zsh off
+/zsh show
+```
+
+In the TUI it opens a settings list: Enter or Space switches the value, Escape
+closes it. The command writes `<agent-dir>/settings.json` (project settings are
+not touched). A running session keeps settings in memory, so `/reload` applies
+the change; without a UI the command only reports the current state unless `on`
+or `off` is passed explicitly.
+
 ## Usage
 
 `zsh` is not a command you type; it is a tool the model calls. After installing, it appears in the session's tool list and the model picks it when a task needs zsh specifically. You describe the task in words; the JSON below is the call's arguments, worth knowing so you can tell what the model passes and phrase tasks more precisely.
