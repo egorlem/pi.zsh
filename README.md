@@ -239,7 +239,7 @@ The built-in permission gate checks `script`, `file`, and `args` for dangerous c
 - `systemctl start|stop|restart|...`;
 - writes to `/dev/sd*`.
 
-In the TUI the gate asks for confirmation; in non-UI modes it blocks the call. It is disabled by a setting:
+In the TUI the gate asks for confirmation and shows the source (`script`, `args`, or the file path), the line number, two lines of context around the match, and the pattern that fired. In non-UI modes it blocks the call. It is disabled by a setting:
 
 ```json
 {

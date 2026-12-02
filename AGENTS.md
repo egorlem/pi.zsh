@@ -84,7 +84,7 @@ pi.zsh/
 - `lib/permissions.ts` listens for `tool_call` events for `zsh`;
 - it checks `script`, `file` (up to 128 KiB), and `args`;
 - dangerous patterns include `rm` with `-r`/`-f`, `sudo`/`doas`, `mkfs`, `dd ... of=`, `chmod`/`chown ... 777`, `shutdown`/`reboot`/`poweroff`/`halt`, `systemctl start|stop|restart|...`, and writes to `/dev/sd*`;
-- on a match, it calls `ctx.ui.confirm` in the TUI and blocks execution in non-UI modes;
+- on a match, it calls `ctx.ui.confirm` in the TUI with the source, the line number, ±2 lines of context, and the pattern that fired (lines clipped to 200 chars), and blocks execution in non-UI modes;
 - it can be disabled with the extension setting `"zshPermissionGate": false`;
 - this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
 
@@ -98,7 +98,7 @@ npm test
 npm run test:coverage
 ```
 
-`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `lib/exec.ts`, `lib/permissions.ts`, and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
 
 ## Publishing
 
@@ -169,7 +169,7 @@ same tool. Use one source at a time.
 - The zsh floor is documented as 5.0.8 but was never exercised; the host here
   runs 5.9. One smoke run on 5.0.8 would settle it.
 - Custom rendering.
-- macOS tests, and tests for `lib/exec.ts`, `lib/permissions.ts`, `tools/zsh.ts`.
+- macOS tests, and tests for `lib/exec.ts` and `tools/zsh.ts`.
 - Full output on truncation (currently head+tail only).
 
 ## Do not

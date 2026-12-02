@@ -2,6 +2,21 @@
 
 All notable changes to this package are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-02
+
+### Fixed
+
+- The permission dialog showed the first 1200 characters of the inspected text,
+  so for a file call it printed the file header instead of the offending line.
+  It now names the source (`script`, `args`, or the file path), gives the line
+  number, and shows two lines of context with the match marked; lines are
+  clipped to 200 characters. The non-UI block reason carries the same location.
+
+### Added
+
+- `test/permissions.test.ts`: the dialog preview (matched line, context window,
+  clipped long lines, clean inputs, which segment matched).
+
 ## [0.1.1] - 2026-12-01
 
 ### Fixed
