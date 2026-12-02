@@ -22,7 +22,7 @@ That has three problems:
 pi → zsh → command
 ```
 
-None of your startup files enter the run — neither `.zshenv` nor `.zshrc`, nor anything they load. The host environment is inherited the way bash inherits it, so the environment stays the same.
+Your `.zshrc` is read the way your own shell reads it, and the host environment is inherited the way bash inherits it. If you want a clean shell instead, set `zshStartup` to `isolated`.
 
 ## Install
 
@@ -106,32 +106,27 @@ Both settings are read from `settings.json`, personal or project:
 ```json
 {
   "zshPath": "/usr/bin/zsh",
-  "zshPermissionGate": false
+  "zshStartup": "isolated",
+  "zshPermissionGate": true
 }
 ```
 
+Only `zshPath` has no default; the other two start as `interactive` and off.
+
 - `zshPath` — an explicit path to zsh; if it is set but does not point at an executable zsh, the tool returns a `[zshPath]` error instead of a silent fallback;
-- `zshPermissionGate: false` — disables the built-in permission gate.
+- `zshStartup` — `interactive` (default) or `isolated`; see "Environment" below;
+- `zshPermissionGate` — off by default; `true` asks for confirmation on dangerous commands.
 
 See "Path to zsh" and "Permission" below.
 
-### Turning the gate on and off
+### The `/zsh` command
 
-`/zsh` opens the tool's settings. For now there is one switch — the permission
-gate — and the choice is remembered:
+`/zsh` opens the tool's settings — permission gate and startup mode — in the
+same list widget Pi's own `/settings` uses: Enter or Space switches, Escape
+closes. Without a UI: `/zsh show`, `/zsh on`, `/zsh off`.
 
-```text
-/zsh          # asks, when a UI is available
-/zsh on
-/zsh off
-/zsh show
-```
-
-In the TUI it opens a settings list: Enter or Space switches the value, Escape
-closes it. The command writes `<agent-dir>/settings.json` (project settings are
-not touched). A running session keeps settings in memory, so `/reload` applies
-the change; without a UI the command only reports the current state unless `on`
-or `off` is passed explicitly.
+It writes `<agent-dir>/settings.json`, never project settings. A running session
+keeps settings in memory, so `/reload` applies the change.
 
 ## Usage
 
@@ -208,13 +203,30 @@ pi -p --no-session -e ./pi.zsh --tools zsh \
 
 ## Environment
 
+`zshStartup` chooses how much of your shell the tool reproduces:
+
+| | `interactive` (default) | `isolated` |
+|---|---|---|
+| `ZDOTDIR` | yours, or `HOME` when unset | temporary, removed after the call |
+| startup files | `/etc/zshenv`, your `.zshenv` and `.zshrc` | only `/etc/zshenv` |
+| host `FPATH` | kept | removed |
+| shell flags | `-i -c` | `-c` |
+
+`interactive` is the default, the same full-access stance Pi itself takes: the
+shell behaves like yours, so `fpath`, completions, aliases, and functions from
+`.zshrc` are all there. The price is that your rc code runs — calls are slower
+(100–350 ms), can print extra output, and depend on your config.
+
+`isolated` is for reproducibility: no plugins, no aliases, no prompt, no user
+`fpath`. The timeout still applies in both modes.
+
+Both modes share the rest:
+
 - the host environment is inherited the way bash inherits it;
 - `HOME` stays the real home directory;
-- `ZDOTDIR` and `TMPDIR` are temporary and removed after the call;
+- `TMPDIR` is temporary and removed after the call;
 - `HISTFILE=/dev/null`;
-- `SHELL` is set to the zsh path;
-- the host `FPATH` is removed, zsh sets the system one;
-- the system `/etc/zshenv` is still read; your `.zshenv` and `.zshrc` are not.
+- `SHELL` is set to the zsh path.
 
 If a script needs a non-standard `fpath`, it has to set it explicitly:
 
@@ -257,13 +269,18 @@ The built-in permission gate checks `script`, `file`, and `args` for dangerous c
 - `systemctl start|stop|restart|...`;
 - writes to `/dev/sd*`.
 
-In the TUI the gate asks for confirmation and shows the source (`script`, `args`, or the file path), the line number, two lines of context around the match, and the pattern that fired. In non-UI modes it blocks the call. It is disabled by a setting:
+The gate is off by default — Pi's own stance is full access, so nothing is
+blocked or asked unless you opt in. Turn it on with:
 
 ```json
 {
-  "zshPermissionGate": false
+  "zshPermissionGate": true
 }
 ```
+
+When it is on, the TUI asks for confirmation and shows the source (`script`,
+`args`, or the file path), the line number, two lines of context around the
+match, and the pattern that fired. In non-UI modes it blocks the call.
 
 The gate is a text heuristic, not a parser: it looks for patterns in `script`, `args`, and the contents of `file` (the first 128 KiB) and cannot see what is assembled at runtime. `eval`, string concatenation, a variable holding a command, or a call to an external script all pass it by. This is not a sandbox: permissions, the file system, and the network remain Pi's.
 
@@ -287,6 +304,7 @@ Besides text the tool returns `details` — the call is rendered from them, and 
 | `signal` | the terminating signal, or `null` |
 | `cwd` | the directory the script ran in |
 | `profile` | `plain` or `tty` |
+| `startup` | `isolated` or `interactive` |
 | `zshPath` | which zsh ran |
 
 Output is capped at 128 KiB per stream: the beginning and the end are kept, the middle is replaced with `… [truncated N bytes] …`.

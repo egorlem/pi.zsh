@@ -33,7 +33,7 @@ Their code remains in git history (`08276f1`) but is not loaded.
 - **Do not run zsh through `bash -c`.** Use a direct `spawn` with argv.
 - **Inherit the host env**, like bash. `ZDOTDIR` and `TMPDIR` are temporary; `HOME` is the host home; `HISTFILE=/dev/null`.
 - **Remove host `FPATH`.** The script must set `fpath` itself when completion directories are needed.
-- **Do not read the user's startup files.** `ZDOTDIR` is temporary, so `.zshenv` and `.zshrc` stay out of the run; the system `/etc/zshenv` still runs.
+- **Startup is a user choice, not a tool parameter.** `zshStartup: "interactive"` (default) keeps the user's `ZDOTDIR`/`FPATH` and runs with `-i`, so `.zshenv`, `.zshrc`, `fpath`, aliases, and functions are the user's; `"isolated"` is the opt-in clean shell — temporary `ZDOTDIR`, host `FPATH` dropped, no user startup files. Never let the model pick a mode per call.
 - **Do not pass `-f`/`-d`.** That disables the system `zshenv`.
 - **Do not build a persistent shell.** Every call is a new process.
 - **Use `spawn`, not `pi.exec`.** It gives control over env, closed stdin, process-group kill, and head/tail output.
@@ -48,7 +48,7 @@ Their code remains in git history (`08276f1`) but is not loaded.
 pi.zsh/
 ├── index.ts            # registers zsh, the gate, and /zsh
 ├── lib/
-│   ├── env.ts          # host env + temp ZDOTDIR/TMPDIR, plain/tty profiles
+│   ├── env.ts          # host env, startup modes, temp ZDOTDIR/TMPDIR, profiles
 │   ├── exec.ts         # spawn, timeout, kill, head+tail, output limit
 │   ├── paths.ts        # path validation and error messages
 │   ├── permissions.ts  # permission gate for dangerous zsh commands
@@ -77,6 +77,7 @@ pi.zsh/
 - `args`, `cwd`, `timeoutMs`, `profile`, `env`, `home`, `zdotdir`, `path`;
 - stdin is closed;
 - default timeout is 30 s; output limit is 128 KiB per stream;
+- `startup`: `interactive` (default) or `isolated`, from the `zshStartup` setting; `interactive` adds `-i`;
 - `plain` profile: `TERM=dumb`, `NO_COLOR=1`, `LC_ALL=C`, `COLUMNS=200`;
 - `tty` profile: `TERM=xterm-256color`, `COLORTERM=truecolor`, `COLUMNS=80`, no `NO_COLOR`;
 - `$0=zsh` in script mode, `$0=` the file path in file mode;
@@ -89,12 +90,12 @@ pi.zsh/
 - it checks `script`, `file` (up to 128 KiB), and `args`;
 - dangerous patterns include `rm` with `-r`/`-f`, `sudo`/`doas`, `mkfs`, `dd ... of=`, `chmod`/`chown ... 777`, `shutdown`/`reboot`/`poweroff`/`halt`, `systemctl start|stop|restart|...`, and writes to `/dev/sd*`;
 - on a match, it calls `ctx.ui.confirm` in the TUI with the source, the line number, ±2 lines of context, and the pattern that fired (lines clipped to 200 chars), and blocks execution in non-UI modes;
-- it can be disabled with the extension setting `"zshPermissionGate": false`;
+- it is off by default, following Pi's full-access stance, and the extension setting `"zshPermissionGate": true` turns it on;
 - this is not a sandbox: filesystem, network, and process permissions remain those of Pi.
 
 ## `/zsh` command
 
-- `commands/zsh-settings.ts` registers `/zsh`: `on`, `off`, `show`, or a settings list built on `SettingsList` from `@earendil-works/pi-tui` (Enter/Space cycles, Escape closes), the same widget Pi's `/settings` uses, framed with `DynamicBorder` above and below (the border colour is passed explicitly because jiti gives the module its own theme copy);
+- `commands/zsh-settings.ts` registers `/zsh`: `on`, `off`, `show`, or a settings list with two rows (`Permission gate`, `Startup`, both showing the defaults above), built on `SettingsList` from `@earendil-works/pi-tui` (Enter/Space cycles, Escape closes), the same widget Pi's `/settings` uses, framed with `DynamicBorder` above and below (the border colour is passed explicitly because jiti gives the module its own theme copy);
 - it writes `<agent-dir>/settings.json` through `lib/settings-write.ts` (temp file + rename, other keys preserved); project settings are never touched;
 - Pi has no setter for extension keys, so the JSON is written directly; a running session keeps settings in memory and `/reload` re-reads them, which the notification says;
 - without a UI and without an explicit `on`/`off` it only reports the state.
@@ -109,7 +110,7 @@ npm test
 npm run test:coverage
 ```
 
-`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `test/settings-write.test.ts` covers the settings patch: missing and empty files, preserved keys, invalid JSON, and no temp file left behind. `commands/zsh-settings.ts` has no tests of its own: the handler needs a Pi host, so it is exercised by running `/zsh` in a scratch agent directory. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
+`test/env.test.ts` covers profiles, host env inheritance, `FPATH` removal, `HOME`/`PATH`/`SHELL` fallbacks, custom `home`/`zdotdir`, cleanup, and error paths. `test/permissions.test.ts` covers the dialog preview: the matched line instead of the file head, the context window, clipped long lines, clean inputs, and which segment matched. `test/settings.test.ts` covers `zshPath`/`zshStartup` parsing, including the rejection of an unknown mode. `test/settings-write.test.ts` covers the settings patch: missing and empty files, preserved keys, invalid JSON, and no temp file left behind. `commands/zsh-settings.ts` has no tests of its own: the handler needs a Pi host, so it is exercised by running `/zsh` in a scratch agent directory. `lib/exec.ts` and `tools/zsh.ts` have no tests yet. CI runs `npm test` on push and pull request.
 
 ## Publishing
 

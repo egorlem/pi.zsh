@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { patchSettingsFile, readSettingsFile } from "../lib/settings-write.ts";
 
 async function withDir(fn: (dir: string) => Promise<void>): Promise<void> {
-  const dir = await mkdtemp(join(tmpdir(), "pi-zsh-settings-"));
+  const dir = await mkdtemp(join(tmpdir(), "settings-write-test-"));
   try {
     await fn(dir);
   } finally {

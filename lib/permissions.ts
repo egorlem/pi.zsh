@@ -52,9 +52,13 @@ export interface DangerHit {
   preview: string;
 }
 
+/**
+ * The gate is opt-in: Pi's philosophy is full access by default, so the hook
+ * stays out of the way unless settings.json turns it on.
+ */
 function isEnabled(pi: ExtensionAPI): boolean {
   const settings = pi.getSettings() as { zshPermissionGate?: unknown };
-  return settings.zshPermissionGate !== false;
+  return settings.zshPermissionGate === true;
 }
 
 /** Collect every input the gate inspects, keeping the source label. */

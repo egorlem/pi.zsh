@@ -37,7 +37,7 @@ async function listPiTempRoots(): Promise<string[]> {
 }
 
 test("plain profile applies deterministic terminal settings", async (t) => {
-  const context = await createEnvContext({ profile: "plain" });
+  const context = await createEnvContext({ profile: "plain", startup: "isolated" });
   t.after(context.cleanup);
 
   const { env } = context;
@@ -89,13 +89,26 @@ test("HOME, PATH, and SHELL fall back when host values are absent", async (t) =>
   );
 });
 
-test("host FPATH is removed", async (t) => {
+test("isolated startup removes host FPATH", async (t) => {
   await withHostEnv({ FPATH: "/host/functions" }, async () => {
-    const context = await createEnvContext({ profile: "plain" });
+    const context = await createEnvContext({ profile: "plain", startup: "isolated" });
     t.after(context.cleanup);
 
     assert.equal(context.env.FPATH, undefined);
   });
+});
+
+test("interactive startup is the default and keeps the user shell", async (t) => {
+  await withHostEnv(
+    { ZDOTDIR: "/host/zdotdir", FPATH: "/host/functions" },
+    async () => {
+      const context = await createEnvContext({ profile: "plain" });
+      t.after(context.cleanup);
+
+      assert.equal(context.env.ZDOTDIR, "/host/zdotdir");
+      assert.equal(context.env.FPATH, "/host/functions");
+    },
+  );
 });
 
 test("tty profile removes host NO_COLOR and allows an explicit override", async (t) => {
@@ -145,8 +158,17 @@ test("custom home and zdotdir are resolved and preserved by cleanup", async () =
 });
 
 test("cleanup removes the generated temp root", async () => {
-  const context = await createEnvContext({ profile: "plain" });
+  const context = await createEnvContext({ profile: "plain", startup: "isolated" });
   const root = dirname(context.env.ZDOTDIR);
+
+  await context.cleanup();
+
+  await assert.rejects(access(root));
+});
+
+test("cleanup removes the temp root in interactive mode too", async () => {
+  const context = await createEnvContext({ profile: "plain", startup: "interactive" });
+  const root = dirname(context.env.TMPDIR);
 
   await context.cleanup();
 
@@ -175,4 +197,44 @@ test("invalid home and zdotdir are labeled and do not leak temp roots", async ()
   } finally {
     await rm(fixture, { recursive: true, force: true });
   }
+});
+
+test("isolated startup drops host ZDOTDIR and FPATH", async () => {
+  await withHostEnv({ ZDOTDIR: "/tmp/host-zdotdir", FPATH: "/tmp/host-fpath" }, async () => {
+    const context = await createEnvContext({ profile: "plain", startup: "isolated" });
+
+    try {
+      assert.equal(context.env.FPATH, undefined);
+      assert.notEqual(context.env.ZDOTDIR, "/tmp/host-zdotdir");
+      assert.match(context.env.ZDOTDIR ?? "", /pi-zsh-.+[\\/]zdotdir$/);
+    } finally {
+      await context.cleanup();
+    }
+  });
+});
+
+test("interactive startup keeps host ZDOTDIR and FPATH", async () => {
+  await withHostEnv({ ZDOTDIR: "/tmp/host-zdotdir", FPATH: "/tmp/host-fpath" }, async () => {
+    const context = await createEnvContext({ profile: "plain", startup: "interactive" });
+
+    try {
+      assert.equal(context.env.ZDOTDIR, "/tmp/host-zdotdir");
+      assert.equal(context.env.FPATH, "/tmp/host-fpath");
+    } finally {
+      await context.cleanup();
+    }
+  });
+});
+
+test("interactive startup without host ZDOTDIR lets zsh fall back to HOME", async () => {
+  await withHostEnv({ ZDOTDIR: undefined }, async () => {
+    const context = await createEnvContext({ profile: "plain", startup: "interactive" });
+
+    try {
+      assert.equal(context.env.ZDOTDIR, undefined);
+      assert.equal(context.env.HOME, process.env.HOME ?? homedir());
+    } finally {
+      await context.cleanup();
+    }
+  });
 });

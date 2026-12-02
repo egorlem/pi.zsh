@@ -1,8 +1,9 @@
-import { createEnvContext, type EnvContext, type Profile } from "./env.ts";
+import { createEnvContext, type EnvContext, type Profile, type StartupMode } from "./env.ts";
 import { errorMessage, resolveExistingDirectory } from "./paths.ts";
 
 export interface ToolEnvOptions {
   profile: Profile;
+  startup: StartupMode;
   shellPath?: string;
   home?: string;
   zdotdir?: string;
@@ -33,6 +34,7 @@ export async function resolveToolEnv(
   try {
     return await createEnvContext({
       profile: options.profile,
+      startup: options.startup,
       shellPath: options.shellPath,
       home,
       zdotdir,

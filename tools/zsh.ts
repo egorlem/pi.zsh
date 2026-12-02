@@ -7,10 +7,10 @@
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type, type Static } from "typebox";
-import type { Profile } from "../lib/env.ts";
+import type { Profile, StartupMode } from "../lib/env.ts";
 import { resolveZshPath, runZsh, type RunResult } from "../lib/exec.ts";
 import { errorMessage, resolveExistingFile } from "../lib/paths.ts";
-import { readZshPathSetting } from "../lib/settings.ts";
+import { readZshPathSetting, readZshStartupSetting } from "../lib/settings.ts";
 import { resolveToolCwd, resolveToolEnv } from "../lib/tool-env.ts";
 
 const DEFAULT_PROFILE: Profile = "plain";
@@ -95,16 +95,24 @@ function validateInput(input: ZshParameters): void {
   }
 }
 
-/** file mode: `zsh file args`; script mode: `zsh -c script zsh args`. */
-function buildArgv(input: ZshParameters, cwd: string): string[] {
+/**
+ * file mode: `zsh file args`; script mode: `zsh -c script zsh args`.
+ * Interactive startup adds `-i`, which is what makes zsh read `.zshrc`.
+ */
+function buildArgv(
+  input: ZshParameters,
+  cwd: string,
+  startup: StartupMode,
+): string[] {
   const args = input.args ?? [];
+  const leading = startup === "interactive" ? ["-i"] : [];
 
   if (input.file !== undefined) {
     const file = resolveExistingFile(cwd, input.file, "file");
-    return [file, ...args];
+    return [...leading, file, ...args];
   }
 
-  return ["-c", input.script ?? "", "zsh", ...args];
+  return [...leading, "-c", input.script ?? "", "zsh", ...args];
 }
 
 /** Add the tool-level section to low-level zsh failures. */
@@ -154,6 +162,7 @@ function buildToolResult(
   result: RunResult,
   cwd: string,
   profile: Profile,
+  startup: StartupMode,
   zshPath: string | undefined,
 ) {
   return {
@@ -168,6 +177,7 @@ function buildToolResult(
       signal: result.signal,
       cwd,
       profile,
+      startup,
       zshPath,
     },
     isError: result.exitCode !== 0 || result.killed,
@@ -179,7 +189,7 @@ export function registerZshTool(pi: ExtensionAPI): void {
     name: "zsh",
     label: "Zsh",
     description:
-      "Execute zsh code natively, without bash parsing. Each call is a fresh zsh process: it inherits the host environment like bash, but uses a temporary ZDOTDIR so user zsh rc files are not read. Use for zsh-only syntax, .zsh scripts, themes, prompt expansion, hooks, veil modules, and completion tests.",
+      "Execute zsh code natively, without bash parsing. Each call is a fresh zsh process. By default the shell is interactive (`zsh -i -c`): it reads the user's `.zshenv` and `.zshrc`, so their fpath, aliases, and functions are available. The extension setting `zshStartup: \"isolated\"` switches to a clean shell with a temporary ZDOTDIR and no user startup files; that is the user's choice, not a tool parameter. Use for zsh-only syntax, .zsh scripts, themes, prompt expansion, hooks, and completion tests.",
     promptSnippet:
       "Run zsh natively for zsh-only syntax, .zsh scripts, themes, prompt, hooks, and completion tests",
     promptGuidelines: [
@@ -188,7 +198,8 @@ export function registerZshTool(pi: ExtensionAPI): void {
       "Use bash for ordinary shell commands, pipelines, file operations, git, docker, and external programs that do not need zsh semantics.",
       "Do not run zsh through bash -c; call the zsh tool directly.",
       "Each zsh call is stateless: variables, functions, aliases, and cwd do not persist between calls. Pass cwd explicitly.",
-      "The zsh tool inherits host env but starts with a temporary ZDOTDIR, so user zsh rc files are not read; set fpath or source project files explicitly when needed.",
+      "The zsh tool runs the user's own interactive shell by default, so fpath, aliases, and functions from their .zshrc apply.",
+      "If fpath comes back with only system directories and the task depends on the user's completions or aliases, the user has switched `zshStartup` to \"isolated\"; say so instead of trying to work around it.",
     ],
     parameters,
     annotations: {
@@ -208,8 +219,12 @@ export function registerZshTool(pi: ExtensionAPI): void {
       // Extension setting wins; otherwise auto-detect. Do not reuse shellPath:
       // that key belongs to Pi's shell tool and may point to bash.
       const zshPath = resolveZshPath(readZshPathSetting(pi));
+      // User-level choice, not a per-call parameter: the model should not pick
+      // a startup mode on its own.
+      const startup = readZshStartupSetting(pi);
       const envContext = await resolveToolEnv(ctx.cwd, {
         profile,
+        startup,
         shellPath: zshPath,
         home: input.home,
         zdotdir: input.zdotdir,
@@ -218,7 +233,7 @@ export function registerZshTool(pi: ExtensionAPI): void {
       });
 
       try {
-        const argv = buildArgv(input, cwd);
+        const argv = buildArgv(input, cwd, startup);
         const result = await runCommand(
           argv,
           cwd,
@@ -228,7 +243,7 @@ export function registerZshTool(pi: ExtensionAPI): void {
           signal,
         );
 
-        return buildToolResult(result, cwd, profile, zshPath);
+        return buildToolResult(result, cwd, profile, startup, zshPath);
       } finally {
         // Do not let a cleanup failure mask the command result.
         await envContext.cleanup().catch(() => undefined);

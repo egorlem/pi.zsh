@@ -17,18 +17,23 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { DynamicBorder, getAgentDir, getSettingsListTheme } from "@earendil-works/pi-coding-agent";
 import { Container, SettingsList, type SettingItem } from "@earendil-works/pi-tui";
 import { join } from "node:path";
+import type { StartupMode } from "../lib/env.ts";
+import { readZshStartupSetting } from "../lib/settings.ts";
 import { patchSettingsFile, readSettingsFile } from "../lib/settings-write.ts";
 
 const COMMAND = "zsh";
 const GATE = "gate";
 const GATE_LABEL = "Permission gate";
-const GATE_HINT = "Ask before dangerous zsh commands";
+const GATE_HINT = "Ask before dangerous zsh commands (off by default)";
+const STARTUP = "startup";
+const STARTUP_LABEL = "Startup";
+const STARTUP_HINT = "interactive: your .zshrc, fpath, aliases; isolated: clean shell, temp ZDOTDIR, system fpath";
 
 type Gate = boolean;
 
 function gateEnabled(pi: ExtensionAPI): Gate {
   const settings = pi.getSettings() as { zshPermissionGate?: unknown };
-  return settings.zshPermissionGate !== false;
+  return settings.zshPermissionGate === true;
 }
 
 function onOff(value: Gate): string {
@@ -39,24 +44,29 @@ function settingsFile(): string {
   return join(getAgentDir(), "settings.json");
 }
 
-/** Write the gate and read it back; returns an error message when the file disagrees. */
-async function persist(next: Gate): Promise<string | undefined> {
+type Patch = { zshPermissionGate?: Gate; zshStartup?: StartupMode };
+
+/** Write the patch and read it back; returns an error message when the file disagrees. */
+async function persist(patch: Patch): Promise<string | undefined> {
   const file = settingsFile();
 
   try {
-    await patchSettingsFile(file, { zshPermissionGate: next });
+    await patchSettingsFile(file, patch);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return `[settings] cannot write ${file}: ${message}`;
   }
 
-  const saved = (await readSettingsFile(file)).zshPermissionGate;
-  if (saved !== next) {
-    const found = saved === undefined ? "nothing" : onOff(saved);
-    return `[settings] ${file} did not keep the value: expected ${onOff(next)}, found ${found}`;
-  }
+  const saved = await readSettingsFile(file);
+  const mismatched = Object.entries(patch).filter(
+    ([key, value]) => saved[key] !== value,
+  );
+  if (mismatched.length === 0) return undefined;
 
-  return undefined;
+  const details = mismatched
+    .map(([key, value]) => `${key}: expected ${String(value)}, found ${String(saved[key])}`)
+    .join("; ");
+  return `[settings] ${file} did not keep the value — ${details}`;
 }
 
 /** `ctx.ui.notify` is a no-op without a UI, so print mode gets stderr instead. */
@@ -68,8 +78,15 @@ function notify(ctx: ExtensionCommandContext, message: string): void {
   process.stderr.write(`${message}\n`);
 }
 
-function report(ctx: ExtensionCommandContext, current: Gate): void {
-  notify(ctx, `Permission gate: ${onOff(current)}\nSettings: ${settingsFile()}`);
+function report(
+  ctx: ExtensionCommandContext,
+  current: Gate,
+  startup: StartupMode,
+): void {
+  notify(
+    ctx,
+    `Permission gate: ${onOff(current)}\nStartup: ${startup}\nSettings: ${settingsFile()}`,
+  );
 }
 
 /** Parse `on`/`off`/`show`; `undefined` is "no argument", `"unknown"` is a typo. */
@@ -93,11 +110,12 @@ function parseTarget(args: string): Gate | "show" | "unknown" | undefined {
   }
 }
 
-function savedMessage(next: Gate): string {
-  return `Permission gate: ${onOff(next)} — saved to ${settingsFile()}. Run /reload to apply.`;
+function savedMessage(patch: Patch): string {
+  const parts = Object.entries(patch).map(([key, value]) => `${key}: ${String(value)}`);
+  return `${parts.join(", ")} — saved to ${settingsFile()}. Run /reload to apply.`;
 }
 
-function menuItems(current: Gate): SettingItem[] {
+function menuItems(current: Gate, startup: StartupMode): SettingItem[] {
   return [
     {
       id: GATE,
@@ -105,6 +123,13 @@ function menuItems(current: Gate): SettingItem[] {
       description: `${GATE_HINT} (applies after /reload)`,
       currentValue: onOff(current),
       values: ["on", "off"],
+    },
+    {
+      id: STARTUP,
+      label: STARTUP_LABEL,
+      description: `${STARTUP_HINT} (applies after /reload)`,
+      currentValue: startup,
+      values: ["isolated", "interactive"],
     },
   ];
 }
@@ -116,24 +141,30 @@ function menuItems(current: Gate): SettingItem[] {
 async function openMenu(
   ctx: ExtensionCommandContext,
   current: Gate,
-): Promise<{ saved?: Gate; error?: string }> {
-  let saved: Gate | undefined;
+  startup: StartupMode,
+): Promise<{ saved?: Patch; error?: string }> {
+  let saved: Patch | undefined;
   let error: string | undefined;
   let pending = Promise.resolve();
 
   await ctx.ui.custom<void>((_tui, theme, _keybindings, done) => {
     const list = new SettingsList(
-      menuItems(current),
+      menuItems(current, startup),
       10,
       getSettingsListTheme(),
       (id, value) => {
-        if (id !== GATE) return;
-        const next = value === "on";
+        const patch: Patch =
+          id === GATE
+            ? { zshPermissionGate: value === "on" }
+            : id === STARTUP
+              ? { zshStartup: value as StartupMode }
+              : {};
+        if (Object.keys(patch).length === 0) return;
         pending = pending.then(async () => {
-          const failure = await persist(next);
+          const failure = await persist(patch);
           if (failure) error = failure;
           else {
-            saved = next;
+            saved = { ...saved, ...patch };
             error = undefined;
           }
         });
@@ -166,24 +197,32 @@ export function registerZshSettingsCommand(pi: ExtensionAPI): void {
     description: "Settings for the zsh tool",
     handler: async (args, ctx) => {
       const current = gateEnabled(pi);
+      let startup: StartupMode;
+      try {
+        startup = readZshStartupSetting(pi);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        return notify(ctx, message);
+      }
+
       const target = parseTarget(args);
 
       if (target === "unknown") {
         return notify(ctx, "usage: /zsh [on|off|show] — without arguments it opens the settings list");
       }
-      if (target === "show") return report(ctx, current);
+      if (target === "show") return report(ctx, current, startup);
 
       if (target === undefined) {
-        if (!ctx.hasUI) return report(ctx, current);
-        const { saved, error } = await openMenu(ctx, current);
+        if (!ctx.hasUI) return report(ctx, current, startup);
+        const { saved, error } = await openMenu(ctx, current, startup);
         if (error) return notify(ctx, error);
         if (saved === undefined) return;
         return notify(ctx, savedMessage(saved));
       }
 
-      const error = await persist(target);
+      const error = await persist({ zshPermissionGate: target });
       if (error) return notify(ctx, error);
-      return notify(ctx, savedMessage(target));
+      return notify(ctx, savedMessage({ zshPermissionGate: target }));
     },
   });
 }
