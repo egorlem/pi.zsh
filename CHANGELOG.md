@@ -2,6 +2,19 @@
 
 All notable changes to this package are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-02
+
+### Added
+
+- `/zsh` command: turns the permission gate on or off (`/zsh on|off|show`, or an
+  interactive prompt). The choice is written to `<agent-dir>/settings.json`;
+  `/reload` applies it, because a running session keeps settings in memory.
+- `lib/settings-write.ts`: reads and patches `settings.json` for extension keys
+  Pi has no setter for — other keys and formatting are preserved, the write goes
+  through a temp file and a rename.
+- `test/settings-write.test.ts`: missing and empty files, preserved keys,
+  invalid JSON, and no temp file left behind.
+
 ## [0.1.2] - 2026-12-02
 
 ### Fixed
