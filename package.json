@@ -1,6 +1,6 @@
 {
   "name": "@egorlem/pi.zsh",
-  "version": "0.2.0",
+  "version": "0.4.0",
   "description": "A native zsh tool for the Pi agent: no bash wrapper, no double parsing, and no user startup files in the run.",
   "private": true,
   "type": "module",

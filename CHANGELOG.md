@@ -2,6 +2,43 @@
 
 All notable changes to this package are documented here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-02
+
+### Changed
+
+- `zshStartup` now defaults to `interactive`: the tool runs `zsh -i -c`, reads
+  the user's `.zshenv` and `.zshrc`, and keeps their `FPATH`. This follows Pi's
+  own full-access stance — no setup step, `fpath`, completions, aliases, and
+  functions just work. `isolated` remains available for reproducible runs.
+- The permission gate is now off by default. An absent `zshPermissionGate` no
+  longer means "on": only `true` enables the hook. Nothing is asked or blocked
+  until the user opts in.
+- Tool description and prompt guidelines say which mode is active, so the model
+  reports an isolated shell instead of working around it.
+
+### Notes
+
+- Default `interactive` costs 100-350 ms per call (`.zshrc` startup) against
+  10-15 ms isolated, and user rc output can appear in the tool result.
+
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- `zshStartup` setting with two modes. `isolated` (default) is the previous
+  behaviour: temporary `ZDOTDIR`, host `FPATH` removed, no user startup files.
+  `interactive` keeps the user's `ZDOTDIR` and `FPATH` and runs the shell with
+  `-i`, so `.zshenv` and `.zshrc` are read and `fpath`, completions, aliases,
+  and functions look the way the user sees them.
+- A `Startup` row in the `/zsh` settings list. The mode is the user's choice;
+  the tool has no per-call parameter for it.
+- `details.startup` in every tool result.
+
+### Notes
+
+- Verified in a scratch agent directory: `isolated` reports three system `fpath`
+  directories, `interactive` reports the user's seven and sees their aliases.
+
 ## [0.2.0] - 2026-12-02
 
 ### Added
